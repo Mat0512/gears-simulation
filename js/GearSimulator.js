@@ -161,6 +161,9 @@ export class GearSimulator {
     // Quiz mode (set externally by main.js)
     this.quizMode = null;
 
+    // Exit confirmation panel (shown when Exit button is pressed in XR)
+    this._exitConfirmPanel = null;
+
     // Debug log buffer
     this.debugLogs = [];
     this.maxDebugLogs = 8;
@@ -284,6 +287,28 @@ export class GearSimulator {
       requiredFeatures: ["hand-tracking"],
     });
     document.body.appendChild(xrButton);
+
+    // Rename button text per spec: "START XR" when available, clear guidance
+    // when not. MutationObserver catches three.js updating textContent after us.
+    const NOT_SUPPORTED_MSG = 'Open this module on the Quest headset to start';
+    const applyXRLabel = () => {
+      const t = xrButton.textContent;
+      if (t === 'ENTER VR') {
+        xrButton.textContent = 'START XR';
+      } else if (t === 'VR NOT SUPPORTED') {
+        xrButton.textContent = NOT_SUPPORTED_MSG;
+        xrButton.style.fontSize = '11px';
+        xrButton.style.maxWidth = '280px';
+        xrButton.style.background = '#44403C';
+        xrButton.style.color = '#FAFAF9';
+        xrButton.style.cursor = 'default';
+      } else if (t === 'EXIT VR') {
+        xrButton.textContent = 'EXIT XR';
+      }
+    };
+    const xrLabelObserver = new MutationObserver(applyXRLabel);
+    xrLabelObserver.observe(xrButton, { childList: true, characterData: true, subtree: true });
+    applyXRLabel();
 
     // Setup controllers and hands
     this.setupControllers();
@@ -1062,6 +1087,7 @@ export class GearSimulator {
       this.xrPanels.howTo = null;
     }
     this._stepMarker?.hide();
+    this._hideExitConfirm();
     // Clear debug logs when exiting XR
     this.debugLogs = [];
   }
@@ -1081,7 +1107,7 @@ export class GearSimulator {
 
     // Panel background (taller to accommodate new controls)
     // Opaque on purpose — see js/xr/panelLayer.js.
-    const background = makePanelGround(PANEL.width, PANEL.height, COLOR.bgPanel);
+    const background = makePanelGround(PANEL.width, PANEL.height, COLOR.panelBg);
     panel.add(background);
 
     // Title
@@ -1314,6 +1340,28 @@ export class GearSimulator {
     boreControl.position.set(0, yPos, 0.01);
     panel.add(boreControl);
 
+    // Nav row: Menu and Exit buttons at the panel bottom.
+    yPos = flow.row(ROW.button, ROW.sectionGap);
+    const menuNavBtn = this.create3DButton(
+      (CONTENT_W - GAP) / 2,
+      0.05,
+      "Menu",
+      ROLE.neutral,
+      () => { if (this.xrPanels.howTo) this.xrPanels.howTo.visible = true; },
+    );
+    menuNavBtn.position.set(-EDGE + (CONTENT_W - GAP) / 4, yPos, 0.01);
+    panel.add(menuNavBtn);
+
+    const exitNavBtn = this.create3DButton(
+      (CONTENT_W - GAP) / 2,
+      0.05,
+      "Exit",
+      ROLE.danger,
+      () => this._showExitConfirm(),
+    );
+    exitNavBtn.position.set(EDGE - (CONTENT_W - GAP) / 4, yPos, 0.01);
+    panel.add(exitNavBtn);
+
     // Position panel to the left of user
     // Mirrored with the info panel, and its TOP on the shared line at eye
     // height. It was x=-1.0 turned 30 degrees against a right panel at x=+0.8
@@ -1355,14 +1403,14 @@ export class GearSimulator {
     // content width, so this row lines up with every other one. The value takes
     // whatever the buttons do not, and every button says how much it steps.
     const specs = [];
-    if (bigStep) specs.push({ label: stepLabel("-", bigStep), delta: -bigStep, color: COLOR.bgSecondary });
+    if (bigStep) specs.push({ label: stepLabel("-", bigStep), delta: -bigStep, color: COLOR.surface });
     specs.push({ label: stepLabel("-", step), delta: -step, color: ROLE.neutral });
     const afterValue = [{ label: stepLabel("+", step), delta: step, color: ROLE.neutral }];
-    if (bigStep) afterValue.push({ label: stepLabel("+", bigStep), delta: bigStep, color: COLOR.bgSecondary });
+    if (bigStep) afterValue.push({ label: stepLabel("+", bigStep), delta: bigStep, color: COLOR.surface });
 
-    const BTN_H = 0.045;
+    const BTN_H = 0.06;
     const made = [...specs, ...afterValue].map((spec) => {
-      const btn = this.create3DButton(0, BTN_H, spec.label, spec.color, () => {
+      const btn = this.create3DButton(0.06, BTN_H, spec.label, spec.color, () => {
         const next = Math.min(max, Math.max(min, getValue() + spec.delta));
         setValue(next);
         this.updateValueDisplay(valueMesh, next);
@@ -1456,7 +1504,7 @@ export class GearSimulator {
     // A locked control is grey from the start. A lit button that refuses to
     // work reads as a broken panel; a grey one reads as a paid feature.
     const locked = SPEC_PARAMS.has(paramName) && isLocked("gears.spec");
-    const bigColor = locked ? ROLE.locked : COLOR.bgSecondary;
+    const bigColor = locked ? ROLE.locked : COLOR.surface;
     const stepColor = locked ? ROLE.locked : ROLE.neutral;
 
     const stepRow = [];
@@ -1465,10 +1513,10 @@ export class GearSimulator {
     const afterValue = [{ label: stepLabel("+", step), delta: step, color: stepColor }];
     if (bigStep) afterValue.push({ label: stepLabel("+", bigStep), delta: bigStep, color: bigColor });
 
-    const BTN_H = 0.04;
+    const BTN_H = 0.06;
     const VALUE_W = 0.08;
     const made = [...stepRow, ...afterValue].map((spec) => {
-      const btn = this.create3DButton(0, BTN_H, spec.label, spec.color, () => {
+      const btn = this.create3DButton(0.06, BTN_H, spec.label, spec.color, () => {
         this.adjustGearParam(paramName, spec.delta, min, max, valueMesh);
       });
       return { btn, width: btn.userData.fittedWidth };
@@ -1579,7 +1627,7 @@ export class GearSimulator {
 
     // Panel background
     // Opaque on purpose — see js/xr/panelLayer.js.
-    const background = makePanelGround(INFO_W, INFO_H, COLOR.bgPanel);
+    const background = makePanelGround(INFO_W, INFO_H, COLOR.panelBg);
     background.name = "infoPanelBackground";
     panel.add(background);
 
@@ -1626,6 +1674,22 @@ export class GearSimulator {
     infoMesh.name = "infoContent";
     panel.add(infoMesh);
 
+    // Nav row: Menu and Exit buttons at the panel bottom.
+    const navBtnW = (INFO_CONTENT - GAP) / 2;
+    const menuInfoBtn = this.create3DButton(
+      navBtnW, 0.05, "Menu", ROLE.neutral,
+      () => { if (this.xrPanels.howTo) this.xrPanels.howTo.visible = true; },
+    );
+    menuInfoBtn.position.set(-navBtnW / 2 - GAP / 2, -INFO_H / 2 + 0.04, 0.01);
+    panel.add(menuInfoBtn);
+
+    const exitInfoBtn = this.create3DButton(
+      navBtnW, 0.05, "Exit", ROLE.danger,
+      () => this._showExitConfirm(),
+    );
+    exitInfoBtn.position.set(navBtnW / 2 + GAP / 2, -INFO_H / 2 + 0.04, 0.01);
+    panel.add(exitInfoBtn);
+
     // Position panel to the right of user
     // The mirror of the controls panel. The old comment here said -30 degrees
     // while the code said -Math.PI/8, which is -22.5.
@@ -1643,7 +1707,7 @@ export class GearSimulator {
 
     // Panel background
     // Opaque on purpose — see js/xr/panelLayer.js.
-    const background = makePanelGround(0.6, 0.12, 0x1a1a2e);
+    const background = makePanelGround(0.6, 0.12, COLOR.panelBg);
     panel.add(background);
 
     // Quick action buttons
@@ -1697,11 +1761,11 @@ export class GearSimulator {
    */
   createHowToPanel() {
     const W = 0.70;
-    const H = 0.47;
+    const H = 0.60;
     const panel = new THREE.Group();
     panel.name = "howToPanel";
     layerPanel(panel);
-    panel.add(makePanelGround(W, H, COLOR.bgPanel));
+    panel.add(makePanelGround(W, H, COLOR.panelBg));
 
     const title = this.createTextCanvas(
       "HOW TO USE",
@@ -1719,19 +1783,91 @@ export class GearSimulator {
     titleMesh.position.set(0, H / 2 - ROW.title / 2 - 0.012, 0.01);
     panel.add(titleMesh);
 
-    // The body is redrawn on every step change (_refreshHowTo).
+    // Dual-input controls guide — always visible, above the step body.
+    // Drawn once into a static canvas; two columns: Hand | Controller.
+    const guideW = W - 0.06;
+    const guideH = 0.16;
+    const guideCanvas = document.createElement("canvas");
+    guideCanvas.width  = Math.round(guideW * PX_PER_M);
+    guideCanvas.height = Math.round(guideH * PX_PER_M);
+    const gc = guideCanvas.getContext("2d");
+    const gw = guideCanvas.width;
+    const gh = guideCanvas.height;
+    const pad  = Math.round(gw * 0.025);
+    const col  = Math.round(gw / 2);
+    const LABEL_PX = 20;
+    const BODY_PX  = 17;
+    const LINE_PX  = 22;
+
+    // Header row
+    gc.font = `bold ${LABEL_PX}px ${FONT_STACK}`;
+    gc.fillStyle = INK.accent;
+    gc.textAlign = "left";
+    gc.textBaseline = "top";
+    gc.fillText("✋ HAND TRACKING", pad, pad);
+    gc.fillText("🕹 CONTROLLER", col + pad, pad);
+
+    // Divider
+    gc.strokeStyle = css(COLOR.panelBorder);
+    gc.lineWidth = 1;
+    gc.beginPath();
+    gc.moveTo(col, pad);
+    gc.lineTo(col, gh - pad);
+    gc.stroke();
+
+    const rows = [
+      ["Point — aim your hand",       "Point — aim the controller"],
+      ["Select — pinch (thumb+index)", "Select — pull trigger"],
+      ["Grab — pinch and hold",        "Grab — squeeze grip"],
+      ["Menu — palm facing up",        "Menu — press menu button"],
+    ];
+    gc.font = `${BODY_PX}px ${FONT_STACK}`;
+    gc.fillStyle = INK.secondary;
+    let gy = pad + LABEL_PX + 6;
+    for (const [left, right] of rows) {
+      gc.fillText(left,  pad,        gy);
+      gc.fillText(right, col + pad,  gy);
+      gy += LINE_PX;
+    }
+
+    const guideTex = new THREE.CanvasTexture(guideCanvas);
+    const guideMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(guideW, guideH),
+      new THREE.MeshBasicMaterial({ map: guideTex, transparent: true }),
+    );
+    // Position guide section below title, centred.
+    guideMesh.position.set(0, H / 2 - ROW.title - 0.012 - guideH / 2 - 0.01, 0.01);
+    panel.add(guideMesh);
+
+    // Divider line between guide and step body
+    const divCanvas = document.createElement("canvas");
+    divCanvas.width = Math.round(guideW * PX_PER_M);
+    divCanvas.height = 4;
+    const dc = divCanvas.getContext("2d");
+    dc.fillStyle = css(COLOR.panelBorder);
+    dc.fillRect(0, 0, divCanvas.width, divCanvas.height);
+    const divMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(guideW, 0.004),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(divCanvas), transparent: true }),
+    );
+    const divY = H / 2 - ROW.title - 0.012 - guideH - 0.016;
+    divMesh.position.set(0, divY, 0.01);
+    panel.add(divMesh);
+
+    // The step body is redrawn on every step change (_refreshHowTo).
     this._howToBodyCanvas = document.createElement("canvas");
-    this._howToBodyCanvas.width = Math.round((W - 0.06) * PX_PER_M);
-    this._howToBodyCanvas.height = Math.round(0.27 * PX_PER_M);
+    this._howToBodyCanvas.width  = Math.round((W - 0.06) * PX_PER_M);
+    this._howToBodyCanvas.height = Math.round(0.16 * PX_PER_M);
     this._howToBodyTex = new THREE.CanvasTexture(this._howToBodyCanvas);
     const bodyMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(W - 0.06, 0.27),
+      new THREE.PlaneGeometry(W - 0.06, 0.16),
       new THREE.MeshBasicMaterial({ map: this._howToBodyTex, transparent: true }),
     );
-    bodyMesh.position.set(0, 0, 0.01);
+    // Body sits below the divider.
+    bodyMesh.position.set(0, divY - 0.004 - 0.08, 0.01);
     panel.add(bodyMesh);
 
-    const btnY = -H / 2 + 0.05;
+    const btnY = -H / 2 + 0.045;
     const skipBtn = this.create3DButton(0.16, 0.05, "Skip", ROLE.neutral, () =>
       this._howToClose(),
     );
@@ -1831,6 +1967,74 @@ export class GearSimulator {
   _howToClose() {
     if (this.xrPanels.howTo) this.xrPanels.howTo.visible = false;
     this._stepMarker?.hide();
+  }
+
+  // ==================== EXIT CONFIRMATION ====================
+
+  /**
+   * Show a small confirmation panel: "Leave the simulation?" with Stay/Leave.
+   * Stay dismisses it; Leave ends the XR session and navigates away.
+   */
+  _showExitConfirm() {
+    if (this._exitConfirmPanel) return; // already shown
+
+    const W = 0.50;
+    const H = 0.20;
+    const panel = new THREE.Group();
+    panel.name = "exitConfirmPanel";
+    layerPanel(panel);
+    panel.add(makePanelGround(W, H, COLOR.surface));
+
+    // Prompt text
+    const promptCanvas = this.createTextCanvas(
+      "Leave the simulation?",
+      Math.round(W * PX_PER_M),
+      Math.round(0.07 * PX_PER_M),
+      `bold ${TYPE.body}px ${FONT_STACK}`,
+      INK.primary,
+      false,
+      "center",
+    );
+    const promptMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(W - 0.04, 0.07),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(promptCanvas), transparent: true }),
+    );
+    promptMesh.position.set(0, 0.05, 0.01);
+    panel.add(promptMesh);
+
+    const BW = (W - 0.04 - GAP) / 2;
+    const stayBtn = this.create3DButton(BW, 0.05, "Stay", ROLE.neutral,
+      () => this._hideExitConfirm(),
+    );
+    stayBtn.position.set(-(BW / 2 + GAP / 2), -0.06, 0.01);
+    panel.add(stayBtn);
+
+    const leaveBtn = this.create3DButton(BW, 0.05, "Leave", ROLE.danger,
+      () => {
+        this._hideExitConfirm();
+        const session = this.renderer.xr.getSession();
+        if (session) {
+          session.end().catch(() => {});
+        }
+        setTimeout(() => {
+          window.location.href = document.referrer || '/';
+        }, 400);
+      },
+    );
+    leaveBtn.position.set(BW / 2 + GAP / 2, -0.06, 0.01);
+    panel.add(leaveBtn);
+
+    // Float in front of the user, centred in the scene.
+    panel.position.set(0, LAYOUT.topLine - 0.4, LAYOUT.z - 0.1);
+    this.scene.add(panel);
+    this._exitConfirmPanel = panel;
+  }
+
+  _hideExitConfirm() {
+    if (this._exitConfirmPanel) {
+      this.scene.remove(this._exitConfirmPanel);
+      this._exitConfirmPanel = null;
+    }
   }
 
   /** The control a step's `aim` names, or null — the marker sits on it. */
@@ -2187,7 +2391,7 @@ export class GearSimulator {
       } else if (errorState === "incompatible") {
         bgMesh.material.color.setHex(0x8b0000); // Dark red for incompatibility
       } else {
-        bgMesh.material.color.setHex(COLOR.bgPanel);
+        bgMesh.material.color.setHex(COLOR.panelBg);
       }
     }
 
@@ -3123,7 +3327,8 @@ export class GearSimulator {
     params.thickness = Math.max(1, Math.min(20, params.thickness));
     params.boreDiameter = Math.max(1, Math.min(20, params.boreDiameter));
 
-    const color = document.getElementById("param-color").value;
+    const color = document.getElementById("param-color")?.value
+      ?? '#' + (this.selectedGear.mesh.material.color.getHexString());
 
     // Recreate gear geometry
     const position = this.selectedGear.mesh.position.clone();
@@ -3139,8 +3344,8 @@ export class GearSimulator {
     const geometry = gearGeom.createGeometry();
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
-      metalness: 0.3,
-      roughness: 0.7,
+      metalness: 0.6,
+      roughness: 0.4,
     });
 
     const mesh = new THREE.Mesh(geometry, material);
@@ -3205,14 +3410,14 @@ export class GearSimulator {
         parseFloat(document.getElementById("param-bore").value) || 5,
     };
 
-    const color = document.getElementById("param-color").value;
+    const color = document.getElementById("param-color")?.value ?? '#F97316';
 
     const gearGeom = new GearGeometry(params);
     const geometry = gearGeom.createGeometry();
     const material = new THREE.MeshStandardMaterial({
       color: new THREE.Color(color),
-      metalness: 0.3,
-      roughness: 0.7,
+      metalness: 0.6,
+      roughness: 0.4,
     });
 
     const mesh = new THREE.Mesh(geometry, material);

@@ -97,7 +97,7 @@ test('a parameter row fits between the label and the panel edge', () => {
 
 
 test('css() gives back the palette token as a string, padded', () => {
-    assert.equal(css(COLOR.success), '#4caf50');
+    assert.equal(css(COLOR.success), '#22c55e');
     assert.equal(css(0x0a0a1a), '#0a0a1a', 'a leading zero survives');
     // The canvas side must never carry its own literal — that is how a panel
     // ends up a green that is not the token.
