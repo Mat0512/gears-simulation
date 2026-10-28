@@ -13,17 +13,21 @@
 }
 
 :root {
-    --bg-primary: #1a1a2e;
-    --bg-secondary: #16213e;
-    --bg-panel: #0f3460;
-    --text-primary: #e8e8e8;
-    --text-secondary: #a0a0a0;
-    --accent: #4a90d9;
-    --accent-hover: #5ba0e9;
-    --border: #2a4a6a;
-    --success: #4caf50;
-    --warning: #ff9800;
-    --danger: #f44336;
+    --panel-bg: #1C1917;
+    --panel-border: #3A3431;
+    --surface: #292524;
+    --text-primary: #FAFAF9;
+    --text-secondary: #D6D3D1;
+    --accent: #F97316;
+    --accent-hover: #FB923C;
+    --danger: #DC2626;
+    --success: #22C55E;
+    /* legacy aliases kept so existing selectors don't break */
+    --bg-primary: #1C1917;
+    --bg-secondary: #292524;
+    --bg-panel: #1C1917;
+    --border: #3A3431;
+    --warning: #FF9800;
 }
 
 .light-mode {

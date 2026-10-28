@@ -14,22 +14,31 @@
 
 /** Mirrors the :root block in css/style.css. */
 export const COLOR = {
-    bgPrimary:     0x1a1a2e,   // --bg-primary   (the scene behind everything)
-    bgSecondary:   0x16213e,   // --bg-secondary (a panel's own inset rows)
-    bgPanel:       0x0f3460,   // --bg-panel
-    border:        0x2a4a6a,   // --border
-    accent:        0x4a90d9,   // --accent
-    accentHover:   0x5ba0e9,   // --accent-hover
-    success:       0x4caf50,   // --success
-    warning:       0xff9800,   // --warning
-    danger:        0xf44336,   // --danger
+    panelBg:       0x1C1917,
+    panelBorder:   0x3A3431,
+    surface:       0x292524,
+    textPrimary:   0xFAFAF9,
+    textSecondary: 0xD6D3D1,
+    textMuted:     0xA8A29E,
+    accent:        0xF97316,
+    accentHover:   0xFB923C,
+    accentPressed: 0xEA580C,
+    textOnAccent:  0x1C1917,
+    danger:        0xDC2626,
+    success:       0x22C55E,
+    error:         0xEF4444,
+    info:          0x38BDF8,
+    disabledBg:    0x292524,
+    disabledText:  0x78716C,
 };
 
 /** Text, as CSS strings — these go to a 2D canvas, not a material. */
 export const INK = {
-    primary:   '#e8e8e8',      // --text-primary
-    secondary: '#a0a0a0',      // --text-secondary
-    accent:    '#4a90d9',      // --accent
+    primary:   '#FAFAF9',
+    secondary: '#D6D3D1',
+    muted:     '#A8A29E',
+    accent:    '#F97316',
+    danger:    '#DC2626',
 };
 
 /**
@@ -41,11 +50,11 @@ export const INK = {
  */
 export const ROLE = {
     primary: COLOR.accent,       // the thing you came to press — Add Gear
-    neutral: 0x24456b,           // steps, toggles: present, not shouting
+    neutral: COLOR.surface,      // steps, toggles: present, not shouting
     success: COLOR.success,      // Play
-    warning: COLOR.warning,      // Pause, Reset Scene
+    warning: 0xFF9800,           // Pause, Reset Scene
     danger:  COLOR.danger,       // Delete
-    locked:  0x2b3442,           // withheld by the edition
+    locked:  COLOR.disabledBg,   // withheld by the edition
 };
 
 /**
@@ -57,6 +66,14 @@ export const ROLE = {
  * in this file was being made against a different ruler from the rest of the
  * workspace.
  */
+/**
+ * A COLOR/ROLE token as a CSS string, for the 2D canvas side of a panel.
+ * three.js materials want the number; fillStyle wants the string. Deriving one
+ * from the other keeps the palette a single source of truth — a second literal
+ * is how a canvas ends up a green that is not the success token.
+ */
+export const css = (n) => '#' + n.toString(16).padStart(6, '0');
+
 export const PX_PER_M = 1024;
 
 /**
