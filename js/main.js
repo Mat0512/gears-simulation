@@ -1,3 +1,5 @@
+// Graphics settings (Mesh Rework): FIRST, so it patches MeshStandardMaterial before any material is made (js/graphics/).
+import './graphics/auto.js';
 import { GearSimulator } from './GearSimulator.js';
 import { QuizMode } from './QuizMode.js';
 import { captureExamLink, clearExamLink } from './examLink.js';

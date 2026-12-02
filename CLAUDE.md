@@ -233,3 +233,32 @@ out the same size and stacked on the one above it — invisible in every unit te
 and obvious the moment it was rendered. `tests/theme.test.mjs` now greps `js/`
 for a number passed to it. Use `css(COLOR.x)` for a canvas fillStyle so the
 palette stays one source of truth.
+
+## Graphics settings (Mesh Rework)
+
+Ported from PneumaVR's Mesh Rework (Czar-Syk/pneumatics, `mesh-rework` branch).
+Everything is in `js/graphics/`; only `config.js` there is this module's own
+(storage key, default preset, the realistic light multipliers, the shadow box).
+
+- **Presets:** Ultra / High / Medium / Low, plus one option each for Materials,
+  Surface detail, Contact shading, Shadows (Full / Balanced / Original / Off)
+  and Resolution. Chosen on the entry page (the "Graphics" button in a corner,
+  `graphics/menu.js`), saved in localStorage. URL overrides for one visit:
+  `?graphics=ultra|high|medium|low`, any single option (`?shadows=balanced`),
+  `?pbr=off` = High.
+- **High is the module exactly as built** (checked pixel for pixel against
+  `main`). Every new feature is an option, never a replacement.
+- **`graphics/auto.js` must be the FIRST import of the entry file.** It patches
+  `MeshStandardMaterial` (a material made before it loads is missed), finds the
+  scene and its lights by itself (the strongest directional light is the key)
+  and puts the Graphics button on the entry page. Nothing else in the module
+  calls it. In a passthrough session an invisible floor catches the shadows.
+  MeshBasic/Phong/Lambert materials are not touched.
+- **The lights are never edited in place.** Under Ultra a stand-in key light
+  (`__graphics.sun`) takes the main directional light's place and casts the one
+  shadow map (Quest 3 budget: no post-processing, one map); High hides it again.
+- `userData.noShadow = true` keeps a mesh out of the shadows.
+- Console: `__graphics.shadows.stats`; tune by eye with
+  `__graphics.debug.LIGHT_SETS.realistic` then `__graphics.debug.reapply()`.
+- Tests: `tests/graphics/` (settings, material rules, shadow box).
+- **Not yet tried on a Quest 3.**
